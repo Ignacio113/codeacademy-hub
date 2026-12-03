@@ -44,6 +44,8 @@ INSTALLED_APPS = [
     'apps.cursos',
     'apps.carrito',
     'apps.usuarios',
+    'rest_framework',
+    'apps.api',
 ]
 
 MIDDLEWARE = [
