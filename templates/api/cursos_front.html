@@ -1,0 +1,243 @@
+{% extends 'base.html' %}
+
+{% block title %}Front End de la API | CodeAcademy Hub{% endblock %}
+
+{% block content %}
+<h1 class="h3 fw-bold mb-1">Cursos desde la API REST</h1>
+<p class="text-muted">Esta página no usa el ORM: todos los datos llegan por <code>fetch</code> desde <code>/api/cursos/</code>.</p>
+
+<div id="aviso" class="alert d-none" role="alert"></div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <form id="form-login" class="card card-body shadow-sm h-100">
+            <h2 class="h6 fw-bold">1. Iniciar sesión (JWT)</h2>
+            <input id="usuario" class="form-control mb-2" placeholder="Usuario" required>
+            <input id="clave" type="password" class="form-control mb-2" placeholder="Contraseña" required>
+            <button type="submit" class="btn btn-primary">Obtener token</button>
+            <div id="estado-sesion" class="form-text mt-2">Sin sesión.</div>
+        </form>
+    </div>
+    <div class="col-lg-7">
+        <form id="form-crear" class="card card-body shadow-sm h-100">
+            <h2 class="h6 fw-bold">2. Crear curso (POST)</h2>
+            <div class="row g-2">
+                <div class="col-md-4"><input id="codigo" class="form-control" placeholder="Código" required></div>
+                <div class="col-md-8"><input id="nombre" class="form-control" placeholder="Nombre" required></div>
+                <div class="col-12"><textarea id="descripcion" class="form-control" rows="2" placeholder="Descripción" required></textarea></div>
+                <div class="col-md-3"><input id="precio" type="number" min="0" class="form-control" placeholder="Precio" required></div>
+                <div class="col-md-3"><input id="cupos" type="number" min="0" class="form-control" placeholder="Cupos" required></div>
+                <div class="col-md-3">
+                    <select id="estado" class="form-select">
+                        <option value="DISPONIBLE">Disponible</option>
+                        <option value="AGOTADO">Agotado</option>
+                        <option value="SUSPENDIDO">Suspendido</option>
+                        <option value="PROXIMAMENTE">Próximamente</option>
+                    </select>
+                </div>
+                <div class="col-md-3"><select id="categoria" class="form-select" required></select></div>
+            </div>
+            <button type="submit" class="btn btn-success mt-3">Crear curso</button>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h5 fw-bold mb-0">3. Listado (GET)</h2>
+    <button id="btn-recargar" type="button" class="btn btn-sm btn-outline-secondary">Recargar</button>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>Código</th><th>Nombre</th><th>Categoría</th>
+                    <th>Precio</th><th>Cupos</th><th>Estado</th><th></th>
+                </tr>
+            </thead>
+            <tbody id="cuerpo-tabla"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const API = '/api/cursos/';
+const API_TOKEN = '/api/token/';
+let token = null;
+
+const aviso = document.getElementById('aviso');
+const cuerpo = document.getElementById('cuerpo-tabla');
+const selectCategoria = document.getElementById('categoria');
+
+function mostrarAviso(texto, tipo) {
+    aviso.className = 'alert alert-' + tipo;
+    aviso.textContent = texto;
+}
+
+function ocultarAviso() {
+    aviso.className = 'alert d-none';
+}
+
+function cabeceras() {
+    const h = { 'Content-Type': 'application/json' };
+    if (token) {
+        h['Authorization'] = 'Bearer ' + token;
+    }
+    return h;
+}
+
+async function pedir(url, opciones) {
+    const respuesta = await fetch(url, {
+        ...opciones,
+        headers: cabeceras(),
+        credentials: 'omit',
+    });
+    if (respuesta.status === 401) {
+        throw new Error('401: inicia sesión (token ausente, inválido o vencido).');
+    }
+    if (respuesta.status === 403) {
+        throw new Error('403: tu usuario no tiene permiso para esta acción.');
+    }
+    return respuesta;
+}
+
+function celda(fila, texto) {
+    const td = document.createElement('td');
+    td.textContent = texto;
+    fila.appendChild(td);
+}
+
+function pintarTabla(cursos) {
+    cuerpo.replaceChildren();
+    for (const c of cursos) {
+        const fila = document.createElement('tr');
+        celda(fila, c.codigo);
+        celda(fila, c.nombre);
+        celda(fila, c.categoria_nombre);
+        celda(fila, '$' + c.precio.toLocaleString('es-CL'));
+        celda(fila, c.cupos);
+        celda(fila, c.estado);
+
+        const acciones = document.createElement('td');
+        const boton = document.createElement('button');
+        boton.className = 'btn btn-sm btn-outline-danger';
+        boton.textContent = 'Eliminar';
+        boton.addEventListener('click', () => eliminar(c));
+        acciones.appendChild(boton);
+        fila.appendChild(acciones);
+
+        cuerpo.appendChild(fila);
+    }
+}
+
+function llenarCategorias(cursos) {
+    const vistas = new Map();
+    for (const c of cursos) {
+        vistas.set(c.categoria, c.categoria_nombre);
+    }
+    const elegida = selectCategoria.value;
+    selectCategoria.replaceChildren();
+    for (const [id, nombre] of vistas) {
+        const opcion = document.createElement('option');
+        opcion.value = id;
+        opcion.textContent = nombre;
+        selectCategoria.appendChild(opcion);
+    }
+    if (elegida) {
+        selectCategoria.value = elegida;
+    }
+}
+
+async function listar() {
+    try {
+        const respuesta = await pedir(API, { method: 'GET' });
+        if (!respuesta.ok) {
+            throw new Error('Error ' + respuesta.status + ' al leer los cursos.');
+        }
+        const cursos = await respuesta.json();
+        pintarTabla(cursos);
+        llenarCategorias(cursos);
+    } catch (error) {
+        cuerpo.replaceChildren();
+        mostrarAviso(error.message, 'warning');
+    }
+}
+
+async function eliminar(curso) {
+    if (!confirm('¿Eliminar el curso "' + curso.nombre + '"? No se puede deshacer.')) {
+        return;
+    }
+    try {
+        const respuesta = await pedir(API + curso.id + '/', { method: 'DELETE' });
+        if (respuesta.status === 204) {
+            mostrarAviso('Curso eliminado.', 'success');
+            listar();
+        } else {
+            mostrarAviso('No se pudo eliminar (código ' + respuesta.status + ').', 'danger');
+        }
+    } catch (error) {
+        mostrarAviso(error.message, 'warning');
+    }
+}
+
+document.getElementById('form-login').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const datos = {
+        username: document.getElementById('usuario').value,
+        password: document.getElementById('clave').value,
+    };
+    const respuesta = await fetch(API_TOKEN, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        body: JSON.stringify(datos),
+    });
+    document.getElementById('clave').value = '';
+    if (respuesta.ok) {
+        token = (await respuesta.json()).access;
+        document.getElementById('estado-sesion').textContent = 'Sesión iniciada como ' + datos.username + '.';
+        ocultarAviso();
+        listar();
+    } else {
+        token = null;
+        document.getElementById('estado-sesion').textContent = 'Sin sesión.';
+        mostrarAviso('Usuario o contraseña incorrectos.', 'danger');
+    }
+});
+
+document.getElementById('form-crear').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const datos = {
+        codigo: document.getElementById('codigo').value,
+        nombre: document.getElementById('nombre').value,
+        descripcion: document.getElementById('descripcion').value,
+        precio: Number(document.getElementById('precio').value),
+        cupos: Number(document.getElementById('cupos').value),
+        estado: document.getElementById('estado').value,
+        vigente: true,
+        categoria: Number(selectCategoria.value),
+    };
+    try {
+        const respuesta = await pedir(API, { method: 'POST', body: JSON.stringify(datos) });
+        if (respuesta.status === 201) {
+            mostrarAviso('Curso creado correctamente.', 'success');
+            evento.target.reset();
+            listar();
+        } else {
+            const errores = await respuesta.json();
+            mostrarAviso('Datos inválidos: ' + JSON.stringify(errores), 'danger');
+        }
+    } catch (error) {
+        mostrarAviso(error.message, 'warning');
+    }
+});
+
+document.getElementById('btn-recargar').addEventListener('click', () => {
+    ocultarAviso();
+    listar();
+});
+
+listar();
+</script>
+{% endblock %}

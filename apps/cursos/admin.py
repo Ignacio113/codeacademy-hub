@@ -4,7 +4,7 @@ from .models import CategoriaCurso, Curso
 
 admin.site.site_header = 'CodeAcademy Hub - Panel de Control'
 admin.site.site_title = 'CodeAcademy Hub Admin'
-admin.site.index_title = 'Gestión Operativa de Recursos y Servicios'
+admin.site.index_title = 'Bienvenido/a al panel de gestión de CodeAcademy Hub'
 
 
 @admin.register(CategoriaCurso)

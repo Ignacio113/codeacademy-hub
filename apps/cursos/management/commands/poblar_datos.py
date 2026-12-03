@@ -1,4 +1,4 @@
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, Permission, User
 from django.core.management.base import BaseCommand
 
 from apps.cursos.models import CategoriaCurso, Curso
@@ -85,5 +85,26 @@ class Command(BaseCommand):
                 usuario=usuario,
                 defaults={'rut': rut, 'telefono': telefono, 'rol': rol},
             )
+                # 4. Grupo con permisos limitados y usuario sin privilegios
+        grupo, _ = Group.objects.get_or_create(name='Consultores')
+        permisos = Permission.objects.filter(
+            content_type__app_label='cursos',
+            codename__in=['view_curso', 'view_categoriacurso'],
+        )
+        grupo.permissions.set(permisos)
+
+        consultor = User.objects.filter(username='consultor').first()
+        if consultor is None:
+            consultor = User.objects.create_user(
+                username='consultor',
+                email='consultor@codeacademyhub.cl',
+                password='Consultor12345',
+            )
+        consultor.groups.add(grupo)
+        Perfil.objects.update_or_create(
+            usuario=consultor,
+            defaults={'rut': '12345679-3', 'telefono': '+56933333333',
+                      'rol': Perfil.Rol.ESTUDIANTE},
+        )
 
         self.stdout.write(self.style.SUCCESS('Datos de prueba cargados correctamente.'))

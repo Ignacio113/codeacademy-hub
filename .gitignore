@@ -21,3 +21,5 @@ staticfiles/
 media/
 
 *.zip
+
+pruebas_locales/
